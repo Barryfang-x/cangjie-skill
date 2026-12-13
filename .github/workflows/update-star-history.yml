@@ -12,23 +12,27 @@ jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - name: Verify star history token
+      - name: Check for stars
+        id: stars
         env:
-          STAR_HISTORY_TOKEN: ${{ secrets.STAR_HISTORY_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$STAR_HISTORY_TOKEN" ]; then
-            echo "::error::Repository secret STAR_HISTORY_TOKEN is required to read timestamped stargazer data."
-            exit 1
+          count=$(gh api "repos/$GITHUB_REPOSITORY" --jq .stargazers_count)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" = 0 ]; then
+            echo "No stars yet. Keeping the existing chart." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Generate star history chart
+        if: steps.stars.outputs.count != '0'
         env:
-          GITHUB_TOKEN: ${{ secrets.STAR_HISTORY_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.STAR_HISTORY_TOKEN || github.token }}
         run: python3 scripts/generate_star_history.py
 
       - name: Commit updated chart
+        if: steps.stars.outputs.count != '0'
         run: |
           if git diff --quiet -- assets/star-history.svg; then
             exit 0
